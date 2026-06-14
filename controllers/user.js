@@ -105,6 +105,12 @@ Thank you!\n`,
       return next(err);
     }
     if (!user) {
+// SECURITY INTEGRATION: Log failed login attempts for monitoring
+    if (req.logger) {
+      req.logger.warn(`SECURITY ALERT: Failed login attempt for email: ${req.body.email} from IP: ${req.ip}`);
+    } else {
+      console.warn(`SECURITY ALERT: Failed login attempt for email: ${req.body.email}`);
+    }
       req.flash('errors', info);
       return res.redirect('/login');
     }

@@ -124,6 +124,90 @@ const { morganLogger } = require('./config/morgan');
  * Create Express server.
  */
 const app = express();
+// ==========================================
+// WEEK 4: ADVANCED SECURITY IMPLEMENTATIONS
+// ==========================================
+const cors = require('cors');
+// 1. HTTP Security Headers & Content Security Policy (CSP)
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:"],
+    },
+  },
+  strictTransportSecurity: {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true
+  }
+}));
+
+// 2. CORS Configuration
+app.use(cors({
+  origin: 'http://localhost:3000',
+  optionsSuccessStatus: 200
+}));
+
+// 3. API Rate Limiting
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: 'Too many requests from this IP, please try again after 15 minutes.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use('/login', apiLimiter);
+app.use('/signup', apiLimiter);
+app.use('/api/', apiLimiter);
+// 4. API Key Authentication Middleware (Secures sensitive data routes)
+const validateApiKey = (req, res, next) => {
+  const clientApiKey = req.headers['x-api-key'];
+  const masterApiKey = 'CyberInternshipSecretKey2026'; // Your simulated secure key
+
+  // Allow standard browser dashboard navigation, but protect raw API data endpoints
+  if (req.path.startsWith('/api')) {
+    if (!clientApiKey || clientApiKey !== masterApiKey) {
+      if (req.logger) {
+        req.logger.error(`UNAUTHORIZED API ACCESS: Missing or invalid API key from IP: ${req.ip}`);
+      }
+      return res.status(401).json({ error: 'Unauthorized: Invalid or missing API Key.' });
+    }
+  }
+  next();
+};
+
+// Apply the API key check to protect all backend /api/ data lines
+app.use('/api', validateApiKey);
+// ==========================================
+// WEEK 5 SECURITY INFRASTRUCTURE
+// ==========================================
+const cookieParser = require('cookie-parser');
+const csrf = require('csurf');
+const mongoSanitize = require('express-mongo-sanitize');
+
+// 1. Prevent NoSQL Injection attacks by scrubbing input query operators
+app.use(mongoSanitize());
+
+// 2. Parse cookies so state validation tokens can be stored securely
+app.use(cookieParser());
+
+const csrfProtection = csrf({ cookie: true });
+
+// 3. Make the CSRF token accessible to all frontend views automatically
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) {
+    csrfProtection(req, res, () => {
+      res.locals.csrfToken = req.csrfToken();
+      next();
+    });
+  } else {
+    next();
+  }
+});
 console.log('Run this app using "npm start" to include sass/scss/css builds.\n');
 
 /**
